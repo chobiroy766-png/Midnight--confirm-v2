@@ -1,0 +1,195 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum TicketStatus {
+  OPEN
+  CLOSED
+  FINISHED
+}
+
+enum VouchStatus {
+  PUBLISHED
+  REMOVED
+}
+
+model Guild {
+  id        String   @id
+  name      String
+  joinedAt  DateTime @default(now())
+  settings  GuildSettings?
+  panels    Panel[]
+  tickets   Ticket[]
+  vouches   Vouch[]
+  staff     StaffConfig[]
+  logs      ActivityLog[]
+}
+
+model GuildSettings {
+  guildId             String   @id
+  guild               Guild    @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  staffRoleIds        String[]
+  adminRoleIds        String[]
+  ticketCategoryId    String?
+  closedCategoryId    String?
+  logChannelId        String?
+  transcriptChannelId String?
+  vouchChannelId      String?
+  ticketCounter       Int      @default(0)
+  maxOpenTickets      Int      @default(1)
+  namingTemplate      String   @default("ticket-{number}")
+  welcomeMessage      String   @default("Thanks for opening a ticket! A helper will be with you shortly.")
+  closeMessage        String   @default("This ticket has been closed.")
+  vouchRequestMessage String   @default("Thanks for using Midnight! Please leave a vouch for your helper.")
+  dmTranscripts       Boolean  @default(true)
+  autoVouchRequest    Boolean  @default(true)
+  embedColor          String   @default("#9D4EDD")
+  updatedAt           DateTime @updatedAt
+}
+
+model Panel {
+  id          String   @id @default(cuid())
+  guildId     String
+  guild       Guild    @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  name        String
+  title       String
+  description String
+  footer      String?
+  color       String?
+  channelId   String?
+  messageId   String?
+  categories  PanelCategory[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([guildId, name])
+}
+
+model PanelCategory {
+  id                String   @id @default(cuid())
+  panelId           String
+  panel             Panel    @relation(fields: [panelId], references: [id], onDelete: Cascade)
+  label             String
+  emoji             String?
+  description       String?
+  style             String   @default("PRIMARY")
+  staffRoleIds      String[]
+  discordCategoryId String?
+  formQuestion      String?
+  position          Int      @default(0)
+  tickets           Ticket[]
+
+  @@unique([panelId, label])
+}
+
+model Ticket {
+  id           String        @id @default(cuid())
+  number       Int
+  guildId      String
+  guild        Guild         @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  channelId    String        @unique
+  categoryId   String?
+  category     PanelCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  openerId     String
+  claimedById  String?
+  status       TicketStatus  @default(OPEN)
+  details      String?
+  closeReason  String?
+  createdAt    DateTime      @default(now())
+  closedAt     DateTime?
+  closedById   String?
+  finishedAt   DateTime?
+  assignments  TicketAssignment[]
+  transcript   Transcript?
+  vouch        Vouch?
+
+  @@unique([guildId, number])
+  @@index([guildId, status])
+  @@index([openerId])
+  @@index([claimedById])
+}
+
+model TicketAssignment {
+  id         String    @id @default(cuid())
+  ticketId   String
+  ticket     Ticket    @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  staffId    String
+  assignedAt DateTime  @default(now())
+  releasedAt DateTime?
+
+  @@index([ticketId])
+  @@index([staffId])
+}
+
+model Transcript {
+  id           String   @id @default(cuid())
+  ticketId     String   @unique
+  ticket       Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  html         String   @db.Text
+  messageCount Int
+  createdAt    DateTime @default(now())
+}
+
+model Vouch {
+  id            String      @id @default(cuid())
+  guildId       String
+  guild         Guild       @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  ticketId      String      @unique
+  ticket        Ticket      @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  customerId    String
+  helperId      String
+  rating        Int
+  review        String      @db.Text
+  status        VouchStatus @default(PUBLISHED)
+  messageId     String?
+  createdAt     DateTime    @default(now())
+  moderatedById String?
+  moderatedAt   DateTime?
+
+  @@index([guildId, helperId])
+  @@index([guildId, status])
+}
+
+model StaffConfig {
+  id          String  @id @default(cuid())
+  guildId     String
+  guild       Guild   @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  userId      String
+  displayName String?
+  notes       String?
+
+  @@unique([guildId, userId])
+}
+
+model ActivityLog {
+  id        String   @id @default(cuid())
+  guildId   String
+  guild     Guild    @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  type      String
+  actorId   String?
+  targetId  String?
+  ticketId  String?
+  data      Json?
+  createdAt DateTime @default(now())
+
+  @@index([guildId, createdAt])
+  @@index([guildId, type])
+}
+
+model DashboardSession {
+  id        String   @id
+  userId    String
+  username  String
+  avatar    String?
+  guilds    Json
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
